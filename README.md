@@ -23,7 +23,10 @@ Automated validation tool for testing DevWorkspace instances on OpenShift cluste
 ./dw-auto-validate.sh -s vscode
 
 # Test a che-code PR image (from che-incubator/che-code)
-./dw-auto-validate.sh -p 1234
+./dw-auto-validate.sh -s vscode -p 1234
+
+# Test a JetBrains PR image (from che-incubator/jetbrains-ide-dev-server)
+./dw-auto-validate.sh -s jetbrains -p 159
 
 # Test a custom editor image
 ./dw-auto-validate.sh -i quay.io/redhat-user-workloads/devspaces-tenant/devspaces/code-rhel9:3.29
@@ -66,7 +69,7 @@ Automated validation tool for testing DevWorkspace instances on OpenShift cluste
 - `-f`: Full mode - uses `images/images-full.txt` and `devfiles/devfiles-full.txt` instead of their default counterparts
 - `-d`: Debug mode - enables verbose output, runs only first test, skips cleanup (shows skipped resources)
 - `-s <scenario>`: Skip interactive scenario prompt by specifying the scenario directly (`sshd`, `jetbrains`, or `vscode`)
-- `-p <PR_NUMBER>`: Test a che-code PR image — downloads the editor definition, replaces the che-code image with `quay.io/che-incubator-pull-requests/che-code:pr-<PR_NUMBER>-amd64`, and creates a DevWorkspaceTemplate to use it
+- `-p <PR_NUMBER>`: Test an editor PR image — downloads the editor definition, replaces the editor image with `quay.io/che-incubator-pull-requests/che-code:pr-<PR_NUMBER>-amd64` (or `quay.io/che-incubator-pull-requests/che-idea-dev-server:pr-<PR_NUMBER>` for the `jetbrains` scenario), and creates a DevWorkspaceTemplate (`<EDITOR_NAME>-pr-<PR_NUMBER>`) to use it
 - `-i <IMAGE>`: Test a custom editor image — same mechanism as `-p` but with an arbitrary image reference (mutually exclusive with `-p`)
 - `-h`: Help - displays usage information
 
