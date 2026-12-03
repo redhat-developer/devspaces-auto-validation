@@ -121,8 +121,8 @@ while getopts "vfdhs:p:i:" o; do
     echo -e "  -d\t\t\tDebug mode (verbose + keep resources, single test only)"
     echo -e "  -f\t\t\tFull test matrix (all images)"
     echo -e "  -s <scenario>\t\tSkip scenario prompt (sshd|jetbrains|vscode)"
-    echo -e "  -p <PR_NUMBER>\tTest an editor PR image (che-incubator/che-code, or che-incubator/jetbrains-ide-dev-server for jetbrains)"
-    echo -e "  -i <IMAGE>\t\tTest a custom editor image (requires -s)"
+    echo -e "  -p <PR_NUMBER>\tTest an editor PR image (requires -s vscode|jetbrains)"
+    echo -e "  -i <IMAGE>\t\tTest a custom editor image (requires -s vscode|jetbrains|sshd)"
     echo -e "  -h\t\t\tShow this help message"
     echo -e "\n-p and -i are mutually exclusive."
     exit 0
