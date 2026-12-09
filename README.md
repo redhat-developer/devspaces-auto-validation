@@ -22,8 +22,11 @@ Automated validation tool for testing DevWorkspace instances on OpenShift cluste
 # Skip interactive scenario choice (valid values: sshd, jetbrains, vscode)
 ./dw-auto-validate.sh -s vscode
 
-# Test an editor PR image (-s is required: vscode for che-code, jetbrains for jetbrains-ide-dev-server)
-./dw-auto-validate.sh -s vscode -p 1234
+# Test a che-code PR image (from che-incubator/che-code), '-s vscode' is required
+./dw-auto-validate.sh -s vscode -p 123
+
+# Test a JetBrains PR image (from che-incubator/jetbrains-ide-dev-server), '-s jetbrains' is required
+./dw-auto-validate.sh -s jetbrains -p 123
 
 # Test a custom editor image (-s is required)
 ./dw-auto-validate.sh -s vscode -i quay.io/redhat-user-workloads/devspaces-tenant/devspaces/code-rhel9:3.29

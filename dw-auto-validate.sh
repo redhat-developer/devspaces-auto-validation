@@ -109,7 +109,6 @@ while getopts "vfdhs:p:i:" o; do
       log -f "${RED}Error:${NC} PR number must be a positive integer." >&2
       exit 1
     fi
-    log -f "Using che-code image from PR #${PR_NUMBER}."
     ;;
     i)
     CUSTOM_IMAGE="${OPTARG}"
@@ -123,7 +122,7 @@ while getopts "vfdhs:p:i:" o; do
     echo -e "  -f\t\t\tFull test matrix (all images)"
     echo -e "  -s <scenario>\t\tSkip scenario prompt (sshd|jetbrains|vscode)"
     echo -e "  -p <PR_NUMBER>\tTest an editor PR image (requires -s vscode|jetbrains)"
-    echo -e "  -i <IMAGE>\t\tTest a custom editor image (requires -s)"
+    echo -e "  -i <IMAGE>\t\tTest a custom editor image (requires -s vscode|jetbrains|sshd)"
     echo -e "  -h\t\t\tShow this help message"
     echo -e "\n-p and -i are mutually exclusive."
     exit 0
@@ -302,6 +301,7 @@ if [ -n "${PR_NUMBER}" ]; then
   else
     PR_IMAGE="quay.io/che-incubator-pull-requests/che-code:pr-${PR_NUMBER}-amd64"
   fi
+  log -f "Using ${EDITOR_NAME} image from PR #${PR_NUMBER}."
   log -f "\n${BLUE}Checking PR image...${NC}"
   log "Executing 'skopeo inspect'..."
   run_cmd skopeo inspect --no-tags --retry-times 2 --override-arch amd64 --override-os linux "docker://${PR_IMAGE}"
@@ -346,9 +346,9 @@ if [ -n "${OVERRIDE_IMAGE}" ]; then
   sed -i.bak "/name: ${EDITOR_COMPONENT_NAME}/,/image:/ s|image:.*|image: ${OVERRIDE_IMAGE}|" "${TMP_EDITOR_DEF}" && rm -f "${TMP_EDITOR_DEF}.bak"
 
   if [ -n "${PR_NUMBER}" ]; then
-    EDITOR_DWT_NAME="che-code-pr-${PR_NUMBER}"
+    EDITOR_DWT_NAME="${EDITOR_NAME}-pr-${PR_NUMBER}"
   else
-    EDITOR_DWT_NAME="che-code-custom"
+    EDITOR_DWT_NAME="${EDITOR_NAME}-custom"
   fi
   TMP_DWT=$(mktemp -t editor-dwt-XXX.yaml)
   cat > "${TMP_DWT}" <<DWTEOF
