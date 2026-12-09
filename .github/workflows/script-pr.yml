@@ -1,0 +1,118 @@
+name: Auto Validation Script PR Check
+# Tests the dw-auto-validate.sh script itself (not the editors) from a
+# devspaces-auto-validation PR on Linux, macOS and Windows, using the
+# smallest image/devfile lists so each run stays quick.
+on:
+  workflow_dispatch:
+    inputs:
+      PR_NUMBER:
+        description: 'redhat-developer/devspaces-auto-validation PR number to test (empty = main)'
+        type: string
+      OC_SERVER:
+        description: 'OpenShift cluster API URL (defaults to secret)'
+        type: string
+      OC_TOKEN:
+        description: 'OpenShift token (defaults to secret)'
+        type: string
+      OC_PROJECT:
+        description: 'OpenShift namespace (defaults to secret)'
+        type: string
+      SCENARIO:
+        description: 'Scenario to run (maps to -s)'
+        type: choice
+        options:
+          - vscode
+          - sshd
+          - jetbrains
+        default: vscode
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  script-check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # All runs share the same namespace, so run them one at a time.
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Mask OpenShift credentials
+        run: |
+          OC_SERVER=$(jq -r '.inputs.OC_SERVER // empty' "$GITHUB_EVENT_PATH")
+          [ -n "$OC_SERVER" ] && echo "::add-mask::$OC_SERVER"
+          OC_TOKEN=$(jq -r '.inputs.OC_TOKEN // empty' "$GITHUB_EVENT_PATH")
+          [ -n "$OC_TOKEN" ] && echo "::add-mask::$OC_TOKEN"
+          OC_PROJECT=$(jq -r '.inputs.OC_PROJECT // empty' "$GITHUB_EVENT_PATH")
+          [ -n "$OC_PROJECT" ] && echo "::add-mask::$OC_PROJECT"
+          exit 0
+
+      - name: Install oc CLI (macOS)
+        if: runner.os == 'macOS'
+        run: brew install openshift-cli
+      - name: Install oc CLI
+        if: runner.os != 'macOS'
+        uses: redhat-actions/openshift-tools-installer@v3
+        with:
+          oc: latest
+
+      - name: Disable CRLF conversion
+        # Windows runners default to core.autocrlf=true, which would break the bash script.
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Checkout PR
+        uses: actions/checkout@v6
+        with:
+          repository: 'redhat-developer/devspaces-auto-validation'
+          ref: ${{ inputs.PR_NUMBER && format('refs/pull/{0}/head', inputs.PR_NUMBER) || 'main' }}
+
+      - name: Show environment
+        run: |
+          echo "PR: ${PR_NUMBER:-main} @ $(git rev-parse --short HEAD)"
+          bash --version | head -1
+          oc version --client
+          jq --version
+        env:
+          PR_NUMBER: ${{ inputs.PR_NUMBER }}
+
+      - name: Login to OpenShift
+        uses: redhat-actions/oc-login@v2
+        with:
+          openshift_server_url: ${{ inputs.OC_SERVER || secrets.OC_SERVER }}
+          openshift_token: ${{ inputs.OC_TOKEN || secrets.OC_TOKEN }}
+          namespace: ${{ inputs.OC_PROJECT || secrets.OC_PROJECT }}
+          logout: false
+
+      - name: Run Dev Spaces Auto Validation
+        env:
+          TMPDIR: ${{ runner.temp }}
+          SCENARIO: ${{ inputs.SCENARIO }}
+        run: |
+          # Keep it quick: default (smallest) image list, nodejs devfile only.
+          # grep + redirect instead of 'sed -i' so this works with BSD sed too.
+          grep nodejs devfiles/devfiles.txt > devfiles/devfiles.tmp
+          mv devfiles/devfiles.tmp devfiles/devfiles.txt
+          # stdin from /dev/null so any unexpected prompt fails instead of hanging.
+          ./dw-auto-validate.sh -v -s "${SCENARIO}" < /dev/null
+
+      - name: Collect log
+        if: always()
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          mkdir -p dw-logs
+          cp "${TMPDIR}"/dw-auto-validate-* /tmp/dw-auto-validate-* dw-logs/ 2>/dev/null || true
+          ls -l dw-logs
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-auto-validate-log-${{ matrix.os }}
+          path: dw-logs/
+          if-no-files-found: ignore
