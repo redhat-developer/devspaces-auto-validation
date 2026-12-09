@@ -53,6 +53,10 @@ start_spin() {
     return
   fi
   (
+    # Background jobs start with SIGINT ignored in a non-interactive shell, so
+    # reset it in order to stop the spinner when the user presses Ctrl+C.
+    trap - INT
+    trap 'exit 0' INT TERM
     local idx=0
     while true; do
       local msg
@@ -73,6 +77,15 @@ stop_spin() {
     SPINNER_PID=""
   fi
 }
+
+# Make sure the spinner is stopped when the user interrupts the script;
+# otherwise it keeps running in the background and keeps writing to the terminal.
+cleanup() {
+  stop_spin
+  trap - INT TERM
+  exit 130
+}
+trap cleanup INT TERM
 
 
 #################################
