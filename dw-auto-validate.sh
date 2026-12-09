@@ -15,7 +15,8 @@ PURPLE='\033[1;95m'
 NC='\033[0m' # No Color
 
 # Log file: always captures verbose-level output
-LOG_FILE=$(mktemp /tmp/dw-auto-validate-XXXXXX.log)
+# BSD/macOS mktemp requires the template to end with the X's, so don't add a suffix.
+LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/dw-auto-validate-XXXXXX")
 STRIP_ANSI='s/\x1b\[[0-9;]*m//g'
 
 # -f flag forces output to console regardless of verbose mode
@@ -445,7 +446,8 @@ for devfile_url in "${DEVFILE_URL_LIST[@]}"; do
   # Must check before indenting the devfile.
   TMP_PROJECTS=$(mktemp -t projects-XXX.yaml)
   if grep -q '^starterProjects:' "${TMP_DEVFILE}"; then
-    sed -n '/^starterProjects:/,/^[a-zA-Z]/{/^starterProjects:/p; /^  /p}' "${TMP_DEVFILE}" | \
+    sed -n '/^starterProjects:/,/^[a-zA-Z]/p' "${TMP_DEVFILE}" | \
+    grep -E '^(starterProjects:|  )' | \
     sed 's/^starterProjects:/projects:/' | \
     sed 's/^/    /' > "${TMP_PROJECTS}"
 
