@@ -101,6 +101,8 @@ Each scenario in `settings/settings-<SCENARIO>.env` exports:
 - `EDITOR_DEFINITION`: URL to the editor definition YAML
 - `EDITOR_COMPONENT_NAME`: Component name in the editor definition that contains the editor image (used by `-i`/`-p` to replace the correct image)
 - `EXCLUDED_IMAGE_PATTERNS`: Array of Posix Extended Regular Expressions for images excluded from failure counts
+- `IDE_STATUS_TIMEOUT` (jetbrains only; default 120; overall budget to wait for a non-empty joinLink; env-overridable)
+- `IDE_STATUS_EXEC_TIMEOUT` (jetbrains only; default 15; per-exec probe bound enforced by the script watchdog; env-overridable)
 - `validate_devworkspace()`: Function that evaluates whether the DevWorkspace is valid (scenario-specific checks)
 
 #### Scenario Validation
@@ -110,10 +112,10 @@ Each scenario defines its own `validate_devworkspace()` function with checks tai
 | Scenario | Timeout | Validation Checks | Editor Component |
 |----------|---------|-------------------|------------------|
 | sshd | 60s | HTTP 200 on port 3400 via `oc exec` curl (`-m 5`), then `/tmp/sshd.log` for `Server listening on`; if `/tmp/sshd.log` cannot be read, reads `/tmp/poststart-stdout.txt` + `/tmp/poststart-stderr.txt` and logs `/proc/net/tcp{,6}` decoded by `proc_tcp` for socket diagnostics | che-code-sshd-page |
-| jetbrains | 120s | HTTP 200 on port 3400 via `oc exec` curl (`-m 5`) | editor-injector |
+| jetbrains | 120s | HTTP 200 on port 3400 via `oc exec` curl (`-m 5`) as a fast pre-gate, then the same in-container `remote-dev-server.sh status` probe the JetBrains Gateway plugin runs (via `oc exec`) — waits for a non-empty `joinLink` (`IDE_STATUS_TIMEOUT`=120s default, `IDE_STATUS_EXEC_TIMEOUT`=15s default; see *Implementation Details*) | editor-injector |
 | vscode | 120s | HTTP 200 on port 3100 via `oc exec` curl (`-m 5`), dumps `/checode/entrypoint-logs.txt` on failure | che-code-injector |
 
-All scenarios use `oc exec` with in-pod `curl` for validation (no port-forwarding). `validate_devworkspace()` takes no arguments — it uses global variables set by the main loop.
+All scenarios use `oc exec` with in-pod `curl` for validation (no port-forwarding); the jetbrains scenario additionally runs the in-container `remote-dev-server.sh status` command. `validate_devworkspace()` takes no arguments — it uses global variables set by the main loop.
 
 ### DevWorkspace Generation
 
@@ -164,7 +166,7 @@ The wait loop detects both `Running` and `Failed` states, breaking early on fail
 
 ### Logging and Output Control
 
-All output is captured to a temporary log file (`/tmp/dw-auto-validate-XXXXXX.log`) regardless of verbose mode. The log file path is printed at the end of every run.
+All output is captured to a temporary log file (created with `mktemp "${TMPDIR:-/tmp}/dw-auto-validate-XXXXXX"`; the template must end in `X`s for BSD/macOS `mktemp`). The resolved path is printed at the start and end of every run.
 
 - `log()`: Always writes to the log file. Only prints to the console when `VERBOSE=1` (set by `-v` or `-d` flags).
   - `log -f`: Forces output to the console regardless of verbose mode (used for test results, status messages, and the summary).
@@ -210,6 +212,8 @@ verify_images.sh           # Skopeo-based image accessibility checker
 ### Validation Function
 
 Each scenario defines its own `validate_devworkspace()` function in its settings file. All scenarios call `resolve_devworkspace_pod()` to set `podName` and `mainContainerName` globals, then perform scenario-specific checks (landing page HTTP check, log file scraping, or both).
+
+The jetbrains scenario uses the landing-page check as a fast pre-gate (the pre-gate exec is also routed through the same script watchdog, so the whole scenario wait is bounded) and then runs the same `remote-dev-server.sh status` probe as the JetBrains Gateway plugin. It resolves the container that exposes the `idea-server` port and fails the validation if no such container exists (there is deliberately no fallback container, to avoid a false pass). It polls for a non-empty `joinLink` in the status output for up to `IDE_STATUS_TIMEOUT` seconds (default `120`); each probe's timeout is derived from the remaining budget (capped by `IDE_STATUS_EXEC_TIMEOUT`, default `15` seconds), so the overall wait is bounded. Each status-probe `oc exec` (and the diagnostic tail) is bounded by a hard, script-enforced per-exec timeout implemented by killing the local `oc` process (escalating from SIGTERM to SIGKILL); `oc`'s `--request-timeout` flag is only passed as a secondary measure because it does not bound an already-established exec stream (verified live — an exec of `sleep 60` with `--request-timeout=5s` still ran ~61s). Both the status check and the landing-page check dump the last 50 lines of `/idea-server/std.out` as failure diagnostics. In verbose mode the raw status JSON is also logged on success (with `joinLink` redacted); by default only the one-line summary is printed (appVersion, runtimeVersion, projects count). In `-d` debug mode the full joinLink is printed (the workspace is kept, so the link stays valid for manual testing); otherwise it is redacted in the log.
 
 `resolve_devworkspace_pod()` finds the pod by DevWorkspace label (filtering for `status.phase=Running` to exclude terminating pods) and selects the main container from pod status, filtering out containers whose name starts with `che-`.
 
